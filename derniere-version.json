@@ -1,11 +1,11 @@
 {
-  "version": "0.7.0",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.7.0.cassmaj",
+  "version": "0.7.1",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.7.1.cassmaj",
   "depuis": "0.7.0",
-  "date": "2026-12-01T23:03:02.951Z",
+  "date": "2026-12-01T23:20:29.944Z",
   "notes": [
-    "Films multipistes : un .mov ProRes avec une piste son par enceinte est préparé automatiquement (image H.264, toutes les pistes réunies sans perte)",
-    "Son jusqu'à 16 sorties (Réglages › Image et son › Sorties utilisées)",
-    "Demande l'installation complète de la 0.7.0 (outil vidéo ffmpeg intégré)"
+    "Lecture parfaitement fluide : plus de capture d'aperçu pendant la projection",
+    "Contrôle de la fréquence de l'écran du vidéoprojecteur (50 Hz pour un film à 25 images/s)",
+    "Bilan des images perdues à chaque séance (Matériel et journal)"
   ]
 }
