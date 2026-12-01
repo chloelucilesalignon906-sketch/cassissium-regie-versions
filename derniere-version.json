@@ -1,9 +1,11 @@
 {
-  "version": "0.6.3",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.6.3.cassmaj",
-  "depuis": "0.5.0",
-  "date": "2026-11-19T17:51:35.477Z",
+  "version": "0.7.0",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.7.0.cassmaj",
+  "depuis": "0.7.0",
+  "date": "2026-12-01T23:03:02.951Z",
   "notes": [
-    "Animation d'ouverture : ne peut plus être passée, ligne de chargement ajoutée"
+    "Films multipistes : un .mov ProRes avec une piste son par enceinte est préparé automatiquement (image H.264, toutes les pistes réunies sans perte)",
+    "Son jusqu'à 16 sorties (Réglages › Image et son › Sorties utilisées)",
+    "Demande l'installation complète de la 0.7.0 (outil vidéo ffmpeg intégré)"
   ]
 }
