@@ -3,9 +3,13 @@ on:
   push:
     paths: ['natif/**', '.github/workflows/module-video-mac.yml']
   workflow_dispatch:
+    inputs:
+      machine:
+        description: 'Machine GitHub (macos-15-intel, macos-15, macos-14)'
+        default: 'macos-15-intel'
 jobs:
   construire:
-    runs-on: macos-15
+    runs-on: ${{ github.event.inputs.machine || 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@v4
       - name: Compiler (Apple Silicon)
