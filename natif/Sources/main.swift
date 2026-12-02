@@ -116,6 +116,8 @@ final class Lecteur: NSObject {
             guard t.isNumeric else { return }
             envoyer(["ev": "temps", "t": t.seconds, "w": Date().timeIntervalSince1970 * 1000, "v": Double(self.player.rate)])
         }
+        let minuteur = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.surveiller() }
+        RunLoop.main.add(minuteur, forMode: .common)
         NotificationCenter.default.addObserver(self, selector: #selector(finDuFilm(_:)), name: .AVPlayerItemDidPlayToEndTime, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(echec(_:)), name: .AVPlayerItemFailedToPlayToEndTime, object: nil)
     }
@@ -128,8 +130,9 @@ final class Lecteur: NSObject {
     }
 
     // Zone donnée par la régie, en points, origine en haut à gauche de l'écran principal (repère d'Electron).
-    // Met la fenêtre du film sur le bureau de la fenêtre de la régie. Rend : "deja", "ok", "activation" ou "echec".
-    func rejoindre(activation: Bool) -> String {
+    // Met la fenêtre du film sur le bureau de la fenêtre de test de la régie, et seulement sur celui-là.
+    // Rend : "deja" (déjà au bon endroit), "ok" (déplacée), "inconnu" (bureau de la régie illisible) ou "echec".
+    func rejoindre() -> String {
         let cible = bureaux(fenetreRegie)
         if cible.isEmpty { return "inconnu" }
         let moi = fenetre.windowNumber
@@ -142,15 +145,25 @@ final class Lecteur: NSObject {
             if !autres.isEmpty { retirer(c(), liste, autres.map { NSNumber(value: $0) } as CFArray) }
             if Set(bureaux(moi)) == Set(cible) { return "ok" }
         }
-        // Secours : la fenêtre de la régie vient d'être mise en avant, son bureau est le bureau actif.
-        // En activant ce module un instant, sa fenêtre est rangée sur ce bureau ; la régie reprend la main ensuite.
-        if activation {
-            NSApp.activate(ignoringOtherApps: true)
-            fenetre.makeKeyAndOrderFront(nil)
-            envoyer(["ev": "rendre-main"])
-            return Set(bureaux(moi)) == Set(cible) ? "activation" : "echec"
-        }
         return "echec"
+    }
+
+    // Fenêtre de test : l'image n'est visible QUE si la fenêtre du film est sur le même bureau que la fenêtre
+    // de test. Vérifié 4 fois par seconde : si macOS la déplace (bureau de la régie), elle est aussitôt cachée
+    // puis remise à sa place. Jamais d'image sur le bureau de la régie.
+    var voulue = false
+    var dernierBureau = ""
+    func surveiller() {
+        guard niveau == "fenetre" else { return }
+        var ok = true
+        if fenetreRegie > 0 {
+            let r = rejoindre()
+            ok = r != "echec"
+            if r != "deja" && r != dernierBureau { envoyer(["ev": "bureau", "resultat": r]) }
+            dernierBureau = r == "deja" ? dernierBureau : r
+        }
+        let alpha: CGFloat = voulue && ok ? 1 : 0
+        if fenetre.alphaValue != alpha { fenetre.alphaValue = alpha }
     }
 
     func placer(x: Double, y: Double, l: Double, h: Double, id: UInt32?, niveau n: String, devant: Bool) {
@@ -165,17 +178,19 @@ final class Lecteur: NSObject {
             fenetre.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         } else {
             fenetre.level = .floating
-            fenetre.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]
+            // Pas de « moveToActiveSpace » : la fenêtre ne doit jamais suivre le bureau actif (celui de la régie).
+            fenetre.collectionBehavior = [.fullScreenAuxiliary, .ignoresCycle]
         }
         fenetre.setFrame(r, display: true)
         calque.contentsScale = ecran.backingScaleFactor
         ajusterCalque()
-        // La fenêtre est rangée sur le bureau actif quand on la met devant : seulement quand la régie le
-        // demande (fenêtre de test qui vient de passer en plein écran, ou qui vient d'être cliquée).
-        if devant || !place || n == "ecran" { fenetre.orderFrontRegardless(); place = true }
-        if n == "fenetre" && fenetreRegie > 0 {
-            let r = rejoindre(activation: devant)
-            if r != "deja" { envoyer(["ev": "bureau", "resultat": r]) }
+        if n == "ecran" {
+            if voulue { fenetre.alphaValue = 1 }
+            fenetre.orderFrontRegardless(); place = true
+        } else {
+            // Rangée une fois (transparente), puis seulement déplacée de bureau par surveiller().
+            if !place { fenetre.alphaValue = 0; fenetre.orderFrontRegardless(); place = true }
+            surveiller()
         }
     }
 
@@ -200,14 +215,16 @@ final class Lecteur: NSObject {
 
     // Montrer / cacher par la transparence : la fenêtre reste sur son bureau (fenêtre de test en plein écran).
     func montrer() {
-        fenetre.alphaValue = 1
-        if niveau == "ecran" || !place || !fenetre.isVisible { fenetre.orderFrontRegardless(); place = true }
-        if niveau == "fenetre" && fenetreRegie > 0 {
-            let r = rejoindre(activation: false)
-            if r != "deja" { envoyer(["ev": "bureau", "resultat": r]) }
+        voulue = true
+        if niveau == "ecran" {
+            fenetre.alphaValue = 1
+            fenetre.orderFrontRegardless(); place = true
+        } else {
+            if !place { fenetre.alphaValue = 0; fenetre.orderFrontRegardless(); place = true }
+            surveiller()
         }
     }
-    func cacher() { fenetre.alphaValue = 0 }
+    func cacher() { voulue = false; fenetre.alphaValue = 0 }
 
     func charger(_ chemin: String, son: Bool) {
         let url = URL(fileURLWithPath: chemin)
@@ -317,7 +334,7 @@ if modeRegie {
     // {"cmd":"cacher"} · {"cmd":"lecture"} · {"cmd":"pause"} · {"cmd":"aller","t":12.5} · {"cmd":"stop"}
     // {"cmd":"frequence","hz":50} · {"cmd":"etat"} · {"cmd":"quitter"}
     // {"cmd":"zone","x":…,"y":…,"l":…,"h":…,"id":<écran>,"niveau":"ecran"|"fenetre","devant":true,"fenetre":<n° de la fenêtre de test>} · {"cmd":"taille","reelle":true}
-    // Événements : pret, temps, fin, qualite, erreur, frequence, etat, bureau, rendre-main.
+    // Événements : pret, temps, fin, qualite, erreur, frequence, etat, bureau.
     app.setActivationPolicy(.accessory)
     lecteur = Lecteur(ecran: ecranVideoprojecteur(id: nil))
     lecteur.fenetre.alphaValue = 0
@@ -363,7 +380,7 @@ if modeRegie {
             }
         }
     }
-    envoyer(["ev": "demarre", "version": "1.2", "bureaux": cgsBureaux != nil && cgsAjouter != nil])
+    envoyer(["ev": "demarre", "version": "1.3", "bureaux": cgsBureaux != nil && cgsAjouter != nil])
 } else {
     // ----- Appli d'essai : comparer avec QuickTime -----
     app.setActivationPolicy(.regular)
