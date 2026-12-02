@@ -1,11 +1,10 @@
 {
-  "version": "0.8.1",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.8.1.cassmaj",
+  "version": "0.8.2",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.8.2.cassmaj",
   "depuis": "0.7.0",
-  "date": "2026-12-02T21:09:56.131Z",
+  "date": "2026-12-02T21:17:53.870Z",
   "notes": [
-    "Sans second écran : l'image du film s'affiche sur le bureau de la fenêtre de test en plein écran, plus par-dessus la régie",
-    "Journal : plus de mention « sortie 8 bits » (indication de macOS non fiable ; le film reste décodé en 10 bits)",
+    "Sans second écran : l'image du film n'apparaît jamais sur le bureau de la régie, seulement sur celui de la fenêtre de test",
     "Rappel 0.8 : image lue par le Mac (QuickTime, 10 bits), son calé sur l'image, 50 Hz automatiques"
   ]
 }
