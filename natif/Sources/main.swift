@@ -13,6 +13,7 @@ import AppKit
 import AVFoundation
 import CoreMedia
 import CoreVideo
+import QuartzCore
 import UniformTypeIdentifiers
 
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -53,6 +54,12 @@ final class Lecteur: NSObject {
     var observateurEtat: NSKeyValueObservation?
     var surPret: ((AVPlayerItem) -> Void)?
     var surFin: (() -> Void)?
+    var bilanEnvoye = false
+    var tailleReelle = false
+    // « ecran » : plein écran sur le vidéoprojecteur, au-dessus de tout, sur tous les bureaux.
+    // « fenetre » : posée sur la fenêtre de test de la régie, et seulement sur son bureau.
+    var niveau = "ecran"
+    var place = false
 
     init(ecran: NSScreen) {
         self.ecran = ecran
@@ -78,9 +85,12 @@ final class Lecteur: NSObject {
         fenetre.contentView = vue
         player.automaticallyWaitsToMinimizeStalling = false
         player.preventsDisplaySleepDuringVideoPlayback = true
-        observateurTemps = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] t in
-            guard let self = self, self.player.rate != 0, t.isNumeric else { return }
-            envoyer(["ev": "temps", "t": t.seconds])
+        // Horloge de l'image, 10 fois par seconde, avec l'heure exacte de la mesure (w, en ms) : la régie y cale le son.
+        observateurTemps = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] _ in
+            guard let self = self, self.player.rate != 0 else { return }
+            let t = self.player.currentTime()
+            guard t.isNumeric else { return }
+            envoyer(["ev": "temps", "t": t.seconds, "w": Date().timeIntervalSince1970 * 1000, "v": Double(self.player.rate)])
         }
         NotificationCenter.default.addObserver(self, selector: #selector(finDuFilm(_:)), name: .AVPlayerItemDidPlayToEndTime, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(echec(_:)), name: .AVPlayerItemFailedToPlayToEndTime, object: nil)
@@ -90,10 +100,57 @@ final class Lecteur: NSObject {
         ecran = e
         fenetre.setFrame(e.frame, display: true)
         calque.contentsScale = e.backingScaleFactor
+        ajusterCalque()
     }
 
-    func montrer() { fenetre.orderFrontRegardless() }
-    func cacher() { fenetre.orderOut(nil) }
+    // Zone donnée par la régie, en points, origine en haut à gauche de l'écran principal (repère d'Electron).
+    func placer(x: Double, y: Double, l: Double, h: Double, id: UInt32?, niveau n: String, devant: Bool) {
+        let hauteurPrincipal = NSScreen.screens.first?.frame.height ?? 0
+        let r = NSRect(x: x, y: hauteurPrincipal - y - h, width: l, height: h)
+        let centre = NSPoint(x: r.midX, y: r.midY)
+        ecran = (id.flatMap { i in NSScreen.screens.first(where: { idEcran($0) == i }) })
+            ?? NSScreen.screens.first(where: { $0.frame.contains(centre) }) ?? ecran
+        niveau = n
+        if n == "ecran" {
+            fenetre.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+            fenetre.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        } else {
+            fenetre.level = .floating
+            fenetre.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]
+        }
+        fenetre.setFrame(r, display: true)
+        calque.contentsScale = ecran.backingScaleFactor
+        ajusterCalque()
+        // La fenêtre est rangée sur le bureau actif quand on la met devant : seulement quand la régie le
+        // demande (fenêtre de test qui vient de passer en plein écran, ou qui vient d'être cliquée).
+        if devant || !place || n == "ecran" { fenetre.orderFrontRegardless(); place = true }
+    }
+
+    // Image à 100 % : 1 pixel du film = 1 pixel de l'écran, centrée. Sinon le film remplit la zone.
+    func ajusterCalque() {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let b = vue.bounds
+        let taille = player.currentItem?.presentationSize ?? .zero
+        if tailleReelle && taille.width > 0 {
+            let f = ecran.backingScaleFactor
+            let l = taille.width / f, h = taille.height / f
+            let x = (((b.width * f) - taille.width) / 2).rounded() / f
+            let y = (((b.height * f) - taille.height) / 2).rounded() / f
+            calque.autoresizingMask = []
+            calque.frame = NSRect(x: x, y: y, width: l, height: h)
+        } else {
+            calque.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+            calque.frame = b
+        }
+    }
+
+    // Montrer / cacher par la transparence : la fenêtre reste sur son bureau (fenêtre de test en plein écran).
+    func montrer() {
+        fenetre.alphaValue = 1
+        if niveau == "ecran" || !place || !fenetre.isVisible { fenetre.orderFrontRegardless(); place = true }
+    }
+    func cacher() { fenetre.alphaValue = 0 }
 
     func charger(_ chemin: String, son: Bool) {
         let url = URL(fileURLWithPath: chemin)
@@ -101,11 +158,13 @@ final class Lecteur: NSObject {
             envoyer(["ev": "erreur", "message": "fichier introuvable : \(chemin)"]); return
         }
         let item = AVPlayerItem(asset: AVURLAsset(url: url))
+        bilanEnvoye = false
         player.isMuted = !son
         observateurEtat = item.observe(\.status, options: [.new]) { [weak self] it, _ in
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 if it.status == .readyToPlay {
+                    self.ajusterCalque()
                     self.surPret?(it)
                     self.annoncerPret(it)
                 } else if it.status == .failed {
@@ -141,6 +200,12 @@ final class Lecteur: NSObject {
         player.play()
     }
 
+    func envoyerBilan() {
+        if bilanEnvoye { return }
+        bilanEnvoye = true
+        envoyer(bilan())
+    }
+
     func bilan() -> [String: Any] {
         guard let ev = player.currentItem?.accessLog()?.events.last else { return ["ev": "qualite", "images": 0, "perdues": 0] }
         let perdues = max(0, ev.numberOfDroppedVideoFrames)
@@ -150,7 +215,7 @@ final class Lecteur: NSObject {
     }
 
     func arreter() {
-        envoyer(bilan())
+        if player.currentItem != nil { envoyerBilan() }
         player.pause()
         player.replaceCurrentItem(with: nil)
         observateurEtat = nil
@@ -158,7 +223,7 @@ final class Lecteur: NSObject {
 
     @objc func finDuFilm(_ n: Notification) {
         guard (n.object as? AVPlayerItem) === player.currentItem else { return }
-        envoyer(bilan())
+        envoyerBilan()
         envoyer(["ev": "fin"])
         surFin?()
     }
@@ -194,9 +259,12 @@ if modeRegie {
     // Ordres : {"cmd":"ecran","id":<id d'écran>} · {"cmd":"charger","fichier":"…","son":false} · {"cmd":"montrer"}
     // {"cmd":"cacher"} · {"cmd":"lecture"} · {"cmd":"pause"} · {"cmd":"aller","t":12.5} · {"cmd":"stop"}
     // {"cmd":"frequence","hz":50} · {"cmd":"etat"} · {"cmd":"quitter"}
+    // {"cmd":"zone","x":…,"y":…,"l":…,"h":…,"id":<écran>,"niveau":"ecran"|"fenetre","devant":true} · {"cmd":"taille","reelle":true}
     // Événements : pret, temps, fin, qualite, erreur, frequence, etat.
     app.setActivationPolicy(.accessory)
     lecteur = Lecteur(ecran: ecranVideoprojecteur(id: nil))
+    lecteur.fenetre.alphaValue = 0
+    lecteur.fenetre.ignoresMouseEvents = true
     var reste = Data()
     FileHandle.standardInput.readabilityHandler = { h in
         let d = h.availableData
@@ -212,6 +280,13 @@ if modeRegie {
                     lecteur.placer(sur: ecranVideoprojecteur(id: (o["id"] as? NSNumber)?.uint32Value))
                 case "charger":
                     lecteur.charger(o["fichier"] as? String ?? "", son: o["son"] as? Bool ?? false)
+                case "zone":
+                    let n = { (k: String) in (o[k] as? NSNumber)?.doubleValue ?? 0 }
+                    lecteur.placer(x: n("x"), y: n("y"), l: n("l"), h: n("h"), id: (o["id"] as? NSNumber)?.uint32Value,
+                                   niveau: o["niveau"] as? String ?? "ecran", devant: o["devant"] as? Bool ?? false)
+                case "taille":
+                    lecteur.tailleReelle = o["reelle"] as? Bool ?? false
+                    lecteur.ajusterCalque()
                 case "montrer": lecteur.montrer()
                 case "cacher": lecteur.cacher()
                 case "lecture": lecteur.lire()
@@ -230,7 +305,7 @@ if modeRegie {
             }
         }
     }
-    envoyer(["ev": "demarre", "version": "1.0"])
+    envoyer(["ev": "demarre", "version": "1.1"])
 } else {
     // ----- Appli d'essai : comparer avec QuickTime -----
     app.setActivationPolicy(.regular)

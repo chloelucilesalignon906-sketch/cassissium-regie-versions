@@ -14,12 +14,15 @@ jobs:
     runs-on: ${{ github.event.inputs.machine || 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@v4
-      - name: Compiler (Apple Silicon)
+      - name: Compiler (Apple Silicon + Intel, binaire universel)
         working-directory: natif
         run: |
           swiftc --version
-          swiftc -O -target arm64-apple-macos13.0 -o CassissiumVideo Sources/main.swift \
-            -framework AppKit -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework QuartzCore
+          for a in arm64 x86_64; do
+            swiftc -O -target $a-apple-macos13.0 -o CassissiumVideo-$a Sources/main.swift \
+              -framework AppKit -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework QuartzCore
+          done
+          lipo -create -output CassissiumVideo CassissiumVideo-arm64 CassissiumVideo-x86_64
           file CassissiumVideo
       - name: Appli d'essai et signature ad hoc
         working-directory: natif
