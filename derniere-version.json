@@ -1,11 +1,10 @@
 {
-  "version": "0.7.1",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.7.1.cassmaj",
+  "version": "0.7.2",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.7.2.cassmaj",
   "depuis": "0.7.0",
-  "date": "2026-12-01T23:20:29.944Z",
+  "date": "2026-12-02T19:48:24.715Z",
   "notes": [
-    "Lecture parfaitement fluide : plus de capture d'aperçu pendant la projection",
-    "Contrôle de la fréquence de l'écran du vidéoprojecteur (50 Hz pour un film à 25 images/s)",
-    "Bilan des images perdues à chaque séance (Matériel et journal)"
+    "Films ProRes : plus de recompression, image identique au bit près (10 bits 4:2:2 conservés), son à sa résolution d'origine",
+    "Aucun fondu ni couche au-dessus du film pendant la lecture"
   ]
 }
