@@ -1,10 +1,10 @@
 {
-  "version": "0.8.7",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.8.7.cassmaj",
+  "version": "0.8.8",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.8.8.cassmaj",
   "depuis": "0.7.0",
-  "date": "2026-12-02T22:06:34.717Z",
+  "date": "2026-12-02T22:14:49.016Z",
   "notes": [
-    "Bouton « Vidéo d'attente » : lance la vidéo d'attente en boucle ou remet l'écran au noir",
-    "Fin du film : l'écran se fige au noir, ou la vidéo d'attente reprend (au choix)"
+    "Question « Êtes-vous sûr de vouloir quitter ? » avant de fermer la régie",
+    "Animation de fermeture (6 s) après « Oui, quitter »"
   ]
 }
