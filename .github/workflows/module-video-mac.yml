@@ -1,0 +1,33 @@
+name: Module vidéo Mac
+on:
+  push:
+    paths: ['natif/**', '.github/workflows/module-video-mac.yml']
+  workflow_dispatch:
+jobs:
+  construire:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler (Apple Silicon)
+        working-directory: natif
+        run: |
+          swiftc --version
+          swiftc -O -target arm64-apple-macos13.0 -o CassissiumVideo Sources/main.swift \
+            -framework AppKit -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework QuartzCore
+          file CassissiumVideo
+      - name: Appli d'essai et signature ad hoc
+        working-directory: natif
+        run: |
+          APP="Cassissium Essai 10 bits.app"
+          mkdir -p "$APP/Contents/MacOS"
+          cp CassissiumVideo "$APP/Contents/MacOS/"
+          cp Info.plist "$APP/Contents/"
+          codesign --force -s - CassissiumVideo
+          codesign --force -s - "$APP"
+          codesign -dv "$APP"
+          ditto -c -k --keepParent "$APP" Cassissium-Essai-10-bits-Mac.zip
+          mkdir -p sortie && cp Cassissium-Essai-10-bits-Mac.zip CassissiumVideo sortie/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: module-video-mac
+          path: natif/sortie/
