@@ -24,6 +24,29 @@ func envoyer(_ d: [String: Any]) {
     FileHandle.standardOutput.write((s + "\n").data(using: .utf8)!)
 }
 
+// ----- Bureaux (Spaces) -----
+// La fenêtre de test de la régie peut être en plein écran sur un autre bureau : la fenêtre du film doit être
+// sur le même bureau. macOS n'a pas de fonction publique pour cela ; on utilise celles du gestionnaire de
+// fenêtres (privées, chargées à l'exécution : si elles manquent, méthode de secours par activation).
+typealias FnConnexion = @convention(c) () -> Int32
+typealias FnBureauxFenetres = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
+typealias FnAjoutRetrait = @convention(c) (Int32, CFArray, CFArray) -> Void
+func symbole<T>(_ noms: [String], _ type: T.Type) -> T? {
+    let tout = UnsafeMutableRawPointer(bitPattern: -2)   // RTLD_DEFAULT
+    for n in noms { if let p = dlsym(tout, n) { return unsafeBitCast(p, to: type) } }
+    return nil
+}
+let cgsConnexion = symbole(["SLSMainConnectionID", "CGSMainConnectionID"], FnConnexion.self)
+let cgsBureaux = symbole(["SLSCopySpacesForWindows", "CGSCopySpacesForWindows"], FnBureauxFenetres.self)
+let cgsAjouter = symbole(["SLSAddWindowsToSpaces", "CGSAddWindowsToSpaces"], FnAjoutRetrait.self)
+let cgsRetirer = symbole(["SLSRemoveWindowsFromSpaces", "CGSRemoveWindowsFromSpaces"], FnAjoutRetrait.self)
+
+func bureaux(_ fenetre: Int) -> [UInt64] {
+    guard fenetre > 0, let c = cgsConnexion, let f = cgsBureaux,
+          let r = f(c(), 0x7, [NSNumber(value: fenetre)] as CFArray)?.takeRetainedValue() as? [NSNumber] else { return [] }
+    return r.map { $0.uint64Value }
+}
+
 final class FenetreFilm: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
@@ -60,6 +83,7 @@ final class Lecteur: NSObject {
     // « fenetre » : posée sur la fenêtre de test de la régie, et seulement sur son bureau.
     var niveau = "ecran"
     var place = false
+    var fenetreRegie = 0      // numéro de la fenêtre de test de la régie (pour la suivre de bureau en bureau)
 
     init(ecran: NSScreen) {
         self.ecran = ecran
@@ -104,6 +128,31 @@ final class Lecteur: NSObject {
     }
 
     // Zone donnée par la régie, en points, origine en haut à gauche de l'écran principal (repère d'Electron).
+    // Met la fenêtre du film sur le bureau de la fenêtre de la régie. Rend : "deja", "ok", "activation" ou "echec".
+    func rejoindre(activation: Bool) -> String {
+        let cible = bureaux(fenetreRegie)
+        if cible.isEmpty { return "inconnu" }
+        let moi = fenetre.windowNumber
+        let avant = bureaux(moi)
+        if Set(avant) == Set(cible) { return "deja" }
+        if let c = cgsConnexion, let ajouter = cgsAjouter, let retirer = cgsRetirer {
+            let liste = [NSNumber(value: moi)] as CFArray
+            ajouter(c(), liste, cible.map { NSNumber(value: $0) } as CFArray)
+            let autres = avant.filter { !cible.contains($0) }
+            if !autres.isEmpty { retirer(c(), liste, autres.map { NSNumber(value: $0) } as CFArray) }
+            if Set(bureaux(moi)) == Set(cible) { return "ok" }
+        }
+        // Secours : la fenêtre de la régie vient d'être mise en avant, son bureau est le bureau actif.
+        // En activant ce module un instant, sa fenêtre est rangée sur ce bureau ; la régie reprend la main ensuite.
+        if activation {
+            NSApp.activate(ignoringOtherApps: true)
+            fenetre.makeKeyAndOrderFront(nil)
+            envoyer(["ev": "rendre-main"])
+            return Set(bureaux(moi)) == Set(cible) ? "activation" : "echec"
+        }
+        return "echec"
+    }
+
     func placer(x: Double, y: Double, l: Double, h: Double, id: UInt32?, niveau n: String, devant: Bool) {
         let hauteurPrincipal = NSScreen.screens.first?.frame.height ?? 0
         let r = NSRect(x: x, y: hauteurPrincipal - y - h, width: l, height: h)
@@ -124,6 +173,10 @@ final class Lecteur: NSObject {
         // La fenêtre est rangée sur le bureau actif quand on la met devant : seulement quand la régie le
         // demande (fenêtre de test qui vient de passer en plein écran, ou qui vient d'être cliquée).
         if devant || !place || n == "ecran" { fenetre.orderFrontRegardless(); place = true }
+        if n == "fenetre" && fenetreRegie > 0 {
+            let r = rejoindre(activation: devant)
+            if r != "deja" { envoyer(["ev": "bureau", "resultat": r]) }
+        }
     }
 
     // Image à 100 % : 1 pixel du film = 1 pixel de l'écran, centrée. Sinon le film remplit la zone.
@@ -149,6 +202,10 @@ final class Lecteur: NSObject {
     func montrer() {
         fenetre.alphaValue = 1
         if niveau == "ecran" || !place || !fenetre.isVisible { fenetre.orderFrontRegardless(); place = true }
+        if niveau == "fenetre" && fenetreRegie > 0 {
+            let r = rejoindre(activation: false)
+            if r != "deja" { envoyer(["ev": "bureau", "resultat": r]) }
+        }
     }
     func cacher() { fenetre.alphaValue = 0 }
 
@@ -259,8 +316,8 @@ if modeRegie {
     // Ordres : {"cmd":"ecran","id":<id d'écran>} · {"cmd":"charger","fichier":"…","son":false} · {"cmd":"montrer"}
     // {"cmd":"cacher"} · {"cmd":"lecture"} · {"cmd":"pause"} · {"cmd":"aller","t":12.5} · {"cmd":"stop"}
     // {"cmd":"frequence","hz":50} · {"cmd":"etat"} · {"cmd":"quitter"}
-    // {"cmd":"zone","x":…,"y":…,"l":…,"h":…,"id":<écran>,"niveau":"ecran"|"fenetre","devant":true} · {"cmd":"taille","reelle":true}
-    // Événements : pret, temps, fin, qualite, erreur, frequence, etat.
+    // {"cmd":"zone","x":…,"y":…,"l":…,"h":…,"id":<écran>,"niveau":"ecran"|"fenetre","devant":true,"fenetre":<n° de la fenêtre de test>} · {"cmd":"taille","reelle":true}
+    // Événements : pret, temps, fin, qualite, erreur, frequence, etat, bureau, rendre-main.
     app.setActivationPolicy(.accessory)
     lecteur = Lecteur(ecran: ecranVideoprojecteur(id: nil))
     lecteur.fenetre.alphaValue = 0
@@ -282,6 +339,7 @@ if modeRegie {
                     lecteur.charger(o["fichier"] as? String ?? "", son: o["son"] as? Bool ?? false)
                 case "zone":
                     let n = { (k: String) in (o[k] as? NSNumber)?.doubleValue ?? 0 }
+                    if let f = o["fenetre"] as? NSNumber { lecteur.fenetreRegie = f.intValue }
                     lecteur.placer(x: n("x"), y: n("y"), l: n("l"), h: n("h"), id: (o["id"] as? NSNumber)?.uint32Value,
                                    niveau: o["niveau"] as? String ?? "ecran", devant: o["devant"] as? Bool ?? false)
                 case "taille":
@@ -305,7 +363,7 @@ if modeRegie {
             }
         }
     }
-    envoyer(["ev": "demarre", "version": "1.1"])
+    envoyer(["ev": "demarre", "version": "1.2", "bureaux": cgsBureaux != nil && cgsAjouter != nil])
 } else {
     // ----- Appli d'essai : comparer avec QuickTime -----
     app.setActivationPolicy(.regular)
