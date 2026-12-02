@@ -1,10 +1,10 @@
 {
-  "version": "0.8.3",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.8.3.cassmaj",
+  "version": "0.8.4",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.8.4.cassmaj",
   "depuis": "0.7.0",
-  "date": "2026-12-02T21:20:09.371Z",
+  "date": "2026-12-02T21:27:03.770Z",
   "notes": [
-    "Réglages › Mises à jour : le nom du compte GitHub n'est plus affiché (« Dépôt officiel Cassissium »)",
+    "Bilan de chaque séance de retour dans le journal et dans Matériel (images lues)",
     "Rappel 0.8 : image lue par le Mac (QuickTime, 10 bits), son calé sur l'image, jamais sur le bureau de la régie"
   ]
 }
