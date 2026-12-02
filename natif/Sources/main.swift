@@ -131,7 +131,7 @@ final class Lecteur: NSObject {
             }
         }
         infos["ecran"] = ecran.localizedName
-        infos["ecranBits"] = NSBitsPerPixelFromDepth(ecran.depth)
+        infos["ecranBits"] = ecran.depth.bitsPerPixel
         infos["ecranHz"] = Double(ecran.maximumFramesPerSecond)
         envoyer(infos)
     }
