@@ -280,12 +280,15 @@ final class Lecteur: NSObject {
         envoyer(bilan())
     }
 
+    // Bilan de la lecture : images lues (position atteinte × cadence) et images perdues si macOS les compte
+    // (journal d'accès du lecteur ; souvent absent pour un fichier sur le disque : perdues = -1, inconnu).
     func bilan() -> [String: Any] {
-        guard let ev = player.currentItem?.accessLog()?.events.last else { return ["ev": "qualite", "images": 0, "perdues": 0] }
-        let perdues = max(0, ev.numberOfDroppedVideoFrames)
-        let duree = ev.durationWatched
         let ips = Double(player.currentItem?.asset.tracks(withMediaType: .video).first?.nominalFrameRate ?? 0)
-        return ["ev": "qualite", "images": Int((duree * ips).rounded()), "perdues": perdues]
+        let t = player.currentTime().seconds
+        let images = t.isFinite && t > 0 ? Int((t * ips).rounded()) : 0
+        var perdues = -1
+        if let ev = player.currentItem?.accessLog()?.events.last, ev.numberOfDroppedVideoFrames >= 0 { perdues = ev.numberOfDroppedVideoFrames }
+        return ["ev": "qualite", "images": images, "perdues": perdues]
     }
 
     func arreter() {
@@ -380,7 +383,7 @@ if modeRegie {
             }
         }
     }
-    envoyer(["ev": "demarre", "version": "1.3", "bureaux": cgsBureaux != nil && cgsAjouter != nil])
+    envoyer(["ev": "demarre", "version": "1.4", "bureaux": cgsBureaux != nil && cgsAjouter != nil])
 } else {
     // ----- Appli d'essai : comparer avec QuickTime -----
     app.setActivationPolicy(.regular)
