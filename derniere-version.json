@@ -1,10 +1,10 @@
 {
-  "version": "0.8.4",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.8.4.cassmaj",
+  "version": "0.8.5",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.8.5.cassmaj",
   "depuis": "0.7.0",
-  "date": "2026-12-02T21:27:03.770Z",
+  "date": "2026-12-02T21:31:02.650Z",
   "notes": [
-    "Bilan de chaque séance de retour dans le journal et dans Matériel (images lues)",
-    "Rappel 0.8 : image lue par le Mac (QuickTime, 10 bits), son calé sur l'image, jamais sur le bureau de la régie"
+    "La régie s'affiche directement en plein écran après l'animation d'ouverture",
+    "Rappel 0.8 : image lue par le Mac (QuickTime, 10 bits), son calé sur l'image, bilan des images lues"
   ]
 }
