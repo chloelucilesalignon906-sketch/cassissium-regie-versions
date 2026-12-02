@@ -1,10 +1,11 @@
 {
-  "version": "0.7.2",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.7.2.cassmaj",
+  "version": "0.7.3",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.7.3.cassmaj",
   "depuis": "0.7.0",
-  "date": "2026-12-02T19:48:24.715Z",
+  "date": "2026-12-02T20:02:55.891Z",
   "notes": [
-    "Films ProRes : plus de recompression, image identique au bit près (10 bits 4:2:2 conservés), son à sa résolution d'origine",
-    "Aucun fondu ni couche au-dessus du film pendant la lecture"
+    "Carte graphique forcée : fin des bandes en escalier dans les dégradés (rendu logiciel 8 bits)",
+    "Fenêtre de test : boutons Plein écran et 100 % (pixel pour pixel)",
+    "Journal : raison d'un passage en rendu logiciel"
   ]
 }
