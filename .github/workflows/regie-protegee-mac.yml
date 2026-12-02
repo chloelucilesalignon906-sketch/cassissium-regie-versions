@@ -1,0 +1,74 @@
+name: Régie protégée (Mac)
+# Compile le code de la régie en bytecode sur un Mac Apple Silicon, construit l'appli (verrous + signature ad hoc)
+# et la met à l'essai. Le dépôt est public : le code arrive chiffré pour une clé créée par cette machine
+# (jamais publiée), et le résultat repart chiffré pour la clé de l'atelier (protection/demande.json).
+on:
+  push:
+    paths: ['protection/demande.json']
+permissions:
+  contents: write
+concurrency: regie-protegee
+jobs:
+  construire:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clé de cette machine
+        run: |
+          ID=$(node -p "require('./protection/demande.json').id")
+          echo "ID=$ID" >> $GITHUB_ENV
+          mkdir -p ~/cle protection/$ID
+          node protection/coffre.js cles ~/cle/machine.pem protection/$ID/machine.pub
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          git add protection/$ID/machine.pub
+          git commit -q -m "Régie protégée $ID : clé de la machine"
+          git push -q origin HEAD:${GITHUB_REF_NAME}
+      - name: Attendre le code (chiffré)
+        run: |
+          for i in $(seq 1 120); do
+            git fetch -q origin ${GITHUB_REF_NAME}
+            git cat-file -e FETCH_HEAD:protection/$ID/entree.ok 2>/dev/null && break
+            sleep 10
+          done
+          git cat-file -e FETCH_HEAD:protection/$ID/entree.ok || { echo "Aucun code reçu"; exit 1; }
+          mkdir -p ~/entree ~/travail
+          git archive FETCH_HEAD protection/$ID | tar -x -C ~/entree
+          cat ~/entree/protection/$ID/entree.enc.* > ~/entree/entree.enc
+          node protection/coffre.js dechiffrer ~/cle/machine.pem ~/entree/entree.enc ~/entree/entree.tgz
+          tar -xzf ~/entree/entree.tgz -C ~/travail
+          rm -f ~/entree/entree.tgz ~/entree/entree.enc
+      - name: Bytecode et appli
+        working-directory: /Users/runner/travail
+        run: |
+          npm ci --no-audit --no-fund > /dev/null
+          node scripts/telecharger-ffmpeg.js
+          npx electron scripts/bytecode/compiler.js "$PWD" 2>&1 | grep -E "✓|Bytecode|ÉCHEC" | sed -E 's/\(.*octets\)//'
+          test "$(ls src/*.jsc | wc -l)" -gt 10
+          npx electron-builder --mac --arm64 --publish never 2>&1 | grep -E "•|verrous|signature|error" | grep -v "^ *$" | tail -20
+          ls -la dist/*.zip
+      - name: Essais de l'appli
+        working-directory: /Users/runner/travail
+        run: |
+          bash scripts/essais-mac.sh dist/*-Mac.zip ~/essais || true
+          cat ~/essais/essais.txt
+      - name: Résultat (chiffré)
+        working-directory: /Users/runner/travail
+        run: |
+          mkdir -p ~/sortie/arbre
+          cp -R src bytecode.json package.json ~/sortie/arbre/
+          cp dist/*-Mac.zip ~/sortie/
+          cp -R ~/essais ~/sortie/essais
+          tar -czf ~/sortie.tgz -C ~/sortie .
+          cd $GITHUB_WORKSPACE
+          node protection/coffre.js chiffrer protection/cle-atelier.pub ~/sortie.tgz ~/sortie.enc
+          git fetch -q origin ${GITHUB_REF_NAME}; git reset -q --hard FETCH_HEAD
+          split -b 45m ~/sortie.enc protection/$ID/sortie.enc.
+          cp ~/essais/essais.txt protection/$ID/essais.txt
+          date -u > protection/$ID/sortie.ok
+          git add protection/$ID
+          git commit -q -m "Régie protégée $ID : appli construite et essayée"
+          git push -q origin HEAD:${GITHUB_REF_NAME}
