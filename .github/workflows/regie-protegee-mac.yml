@@ -9,8 +9,17 @@ permissions:
   contents: write
 concurrency: regie-protegee
 jobs:
+  choix:
+    runs-on: ubuntu-latest
+    outputs:
+      machine: ${{ steps.m.outputs.machine }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: echo "machine=$(node -p "require('./protection/demande.json').machine || 'macos-15'")" >> $GITHUB_OUTPUT
   construire:
-    runs-on: macos-15
+    needs: choix
+    runs-on: ${{ needs.choix.outputs.machine }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
