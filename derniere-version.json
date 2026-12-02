@@ -1,10 +1,10 @@
 {
-  "version": "0.8.5",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.8.5.cassmaj",
+  "version": "0.8.6",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.8.6.cassmaj",
   "depuis": "0.7.0",
-  "date": "2026-12-02T21:31:02.650Z",
+  "date": "2026-12-02T21:42:37.275Z",
   "notes": [
-    "La régie s'affiche directement en plein écran après l'animation d'ouverture",
-    "Rappel 0.8 : image lue par le Mac (QuickTime, 10 bits), son calé sur l'image, bilan des images lues"
+    "L'écran de test ne s'ouvre plus au démarrage : bouton « Écran de test… » avec choix de l'écran",
+    "Nouveau logo tiré des films (éclat sur l'écran d'attente et l'ouverture, baie pour l'icône et l'en-tête)"
   ]
 }
