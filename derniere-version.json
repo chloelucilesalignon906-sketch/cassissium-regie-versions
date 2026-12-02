@@ -1,10 +1,10 @@
 {
-  "version": "0.8.6",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.8.6.cassmaj",
+  "version": "0.8.7",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.8.7.cassmaj",
   "depuis": "0.7.0",
-  "date": "2026-12-02T21:42:37.275Z",
+  "date": "2026-12-02T22:06:34.717Z",
   "notes": [
-    "L'écran de test ne s'ouvre plus au démarrage : bouton « Écran de test… » avec choix de l'écran",
-    "Nouveau logo tiré des films (éclat sur l'écran d'attente et l'ouverture, baie pour l'icône et l'en-tête)"
+    "Bouton « Vidéo d'attente » : lance la vidéo d'attente en boucle ou remet l'écran au noir",
+    "Fin du film : l'écran se fige au noir, ou la vidéo d'attente reprend (au choix)"
   ]
 }
