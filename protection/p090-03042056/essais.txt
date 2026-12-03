@@ -1,0 +1,6 @@
+signature : OK
+verrous : OK
+démarrage : OK
+lancement comme Node : OK (refusé)
+débogage : OK (refusé)
+archive modifiée : ECHEC (démarrée)
