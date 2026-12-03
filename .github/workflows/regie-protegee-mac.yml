@@ -20,7 +20,7 @@ jobs:
   construire:
     needs: choix
     runs-on: ${{ needs.choix.outputs.machine }}
-    timeout-minutes: 75
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,7 +38,7 @@ jobs:
           git push -q origin HEAD:${GITHUB_REF_NAME}
       - name: Attendre le code (chiffré)
         run: |
-          for i in $(seq 1 120); do
+          for i in $(seq 1 300); do
             git fetch -q origin ${GITHUB_REF_NAME}
             git cat-file -e FETCH_HEAD:protection/$ID/entree.ok 2>/dev/null && break
             sleep 10
