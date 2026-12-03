@@ -232,9 +232,19 @@ final class Lecteur: NSObject {
     }
     func cacher() { voulue = false; fenetre.alphaValue = 0 }
 
+    var fondu: Double = 0      // secondes de fondu depuis le noir au départ du film (0 = image nette tout de suite)
     func voirImage(_ oui: Bool) {
+        if oui && calque.opacity == 1 { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
+        calque.removeAllAnimations()
         calque.opacity = oui ? 1 : 0
+        if oui && fondu > 0 {
+            // Le calque du film passe de transparent (fond noir) à opaque : fondu depuis le noir, puis image intacte.
+            let a = CABasicAnimation(keyPath: "opacity")
+            a.fromValue = 0; a.toValue = 1; a.duration = fondu
+            a.timingFunction = CAMediaTimingFunction(name: .linear)
+            calque.add(a, forKey: "fondu")
+        }
         CATransaction.commit()
     }
 
@@ -410,6 +420,8 @@ if modeRegie {
                 case "taille":
                     lecteur.tailleReelle = o["reelle"] as? Bool ?? false
                     lecteur.ajusterCalque()
+                case "fondu":
+                    lecteur.fondu = min(10, max(0, (o["s"] as? NSNumber)?.doubleValue ?? 0))
                 case "souris":
                     let id = (o["ecran"] as? NSNumber)?.uint32Value ?? 0
                     if id != ecranSansSouris { ecranSansSouris = id; if id != 0 { retenirSouris() } }
@@ -431,7 +443,7 @@ if modeRegie {
             }
         }
     }
-    envoyer(["ev": "demarre", "version": "1.5", "bureaux": cgsBureaux != nil && cgsAjouter != nil])
+    envoyer(["ev": "demarre", "version": "1.6", "bureaux": cgsBureaux != nil && cgsAjouter != nil])
 } else {
     // ----- Appli d'essai : comparer avec QuickTime -----
     app.setActivationPolicy(.regular)
