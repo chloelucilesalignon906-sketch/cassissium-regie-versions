@@ -1,9 +1,10 @@
 {
-  "version": "0.9.0",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.9.0.cassmaj",
+  "version": "0.9.1",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.9.1.cassmaj",
   "depuis": "0.9.0",
-  "date": "2026-12-03T04:30:05.461Z",
+  "date": "2026-12-03T09:08:49.654Z",
   "notes": [
-    "Code protégé : bytecode, mises à jour chiffrées, contrôle d'intégrité, verrous (installation complète nécessaire)"
+    "Sortie du vidéoprojecteur au-dessus de tout, souris retenue hors de cet écran",
+    "Film : écran noir pendant le chargement, image seulement quand il démarre"
   ]
 }
