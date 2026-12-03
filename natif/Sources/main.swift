@@ -75,6 +75,7 @@ final class Lecteur: NSObject {
     var ecran: NSScreen
     var observateurTemps: Any?
     var observateurEtat: NSKeyValueObservation?
+    var observateurLecture: NSKeyValueObservation?
     var surPret: ((AVPlayerItem) -> Void)?
     var surFin: (() -> Void)?
     var bilanEnvoye = false
@@ -109,6 +110,11 @@ final class Lecteur: NSObject {
         fenetre.contentView = vue
         player.automaticallyWaitsToMinimizeStalling = false
         player.preventsDisplaySleepDuringVideoPlayback = true
+        // Pendant le chargement, la fenêtre reste noire : l'image du film n'apparaît qu'au moment où il part.
+        calque.opacity = 0
+        observateurLecture = player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
+            DispatchQueue.main.async { if p.timeControlStatus == .playing { self?.voirImage(true) } }
+        }
         // Horloge de l'image, 10 fois par seconde, avec l'heure exacte de la mesure (w, en ms) : la régie y cale le son.
         observateurTemps = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] _ in
             guard let self = self, self.player.rate != 0 else { return }
@@ -226,6 +232,12 @@ final class Lecteur: NSObject {
     }
     func cacher() { voulue = false; fenetre.alphaValue = 0 }
 
+    func voirImage(_ oui: Bool) {
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        calque.opacity = oui ? 1 : 0
+        CATransaction.commit()
+    }
+
     func charger(_ chemin: String, son: Bool) {
         let url = URL(fileURLWithPath: chemin)
         guard FileManager.default.fileExists(atPath: chemin) else {
@@ -233,12 +245,15 @@ final class Lecteur: NSObject {
         }
         let item = AVPlayerItem(asset: AVURLAsset(url: url))
         bilanEnvoye = false
+        voirImage(false)
         player.isMuted = !son
         observateurEtat = item.observe(\.status, options: [.new]) { [weak self] it, _ in
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 if it.status == .readyToPlay {
                     self.ajusterCalque()
+                    // Premières images décodées d'avance : le film part tout de suite à l'ordre de lecture.
+                    if self.player.rate == 0 && self.player.currentItem === it { self.player.preroll(atRate: 1, completionHandler: nil) }
                     self.surPret?(it)
                     self.annoncerPret(it)
                 } else if it.status == .failed {
@@ -294,6 +309,7 @@ final class Lecteur: NSObject {
     func arreter() {
         if player.currentItem != nil { envoyerBilan() }
         player.pause()
+        voirImage(false)
         player.replaceCurrentItem(with: nil)
         observateurEtat = nil
     }
@@ -327,6 +343,34 @@ func changerFrequence(ecran: NSScreen, hz: Double) -> [String: Any] {
     return ["ev": "frequence", "ok": err == .success, "actuel": CGDisplayCopyDisplayMode(id)?.refreshRate ?? 0, "code": Int(err.rawValue)]
 }
 
+// ----- Souris retenue hors de l'écran du vidéoprojecteur -----
+// Dès qu'elle y entre, elle est remise au bord de l'écran le plus proche (celui de la régie) : jamais visible sur l'image.
+var ecranSansSouris: UInt32 = 0
+func retenirSouris() {
+    guard ecranSansSouris != 0, NSScreen.screens.count > 1,
+          let e = NSScreen.screens.first(where: { idEcran($0) == ecranSansSouris }) else { return }
+    let p = NSEvent.mouseLocation
+    guard e.frame.contains(p) else { return }
+    var cible: NSPoint?
+    var distance = CGFloat.greatestFiniteMagnitude
+    for s in NSScreen.screens where idEcran(s) != ecranSansSouris {
+        let f = s.frame
+        let q = NSPoint(x: min(max(p.x, f.minX + 1), f.maxX - 2), y: min(max(p.y, f.minY + 2), f.maxY - 1))
+        let d = hypot(q.x - p.x, q.y - p.y)
+        if d < distance { distance = d; cible = q }
+    }
+    guard let q = cible, let principal = NSScreen.screens.first else { return }
+    // Repère de Quartz : origine en haut à gauche de l'écran principal.
+    CGWarpMouseCursorPosition(CGPoint(x: q.x, y: principal.frame.maxY - q.y))
+    CGAssociateMouseAndMouseCursorPosition(1)
+}
+func demarrerVerrouSouris() {
+    NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) { _ in retenirSouris() }
+    NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) { e in retenirSouris(); return e }
+    let t = Timer(timeInterval: 1.0 / 120, repeats: true) { _ in retenirSouris() }
+    RunLoop.main.add(t, forMode: .common)
+}
+
 let app = NSApplication.shared
 let modeRegie = CommandLine.arguments.contains("--regie")
 var lecteur: Lecteur!
@@ -335,13 +379,14 @@ if modeRegie {
     // ----- Piloté par la régie -----
     // Ordres : {"cmd":"ecran","id":<id d'écran>} · {"cmd":"charger","fichier":"…","son":false} · {"cmd":"montrer"}
     // {"cmd":"cacher"} · {"cmd":"lecture"} · {"cmd":"pause"} · {"cmd":"aller","t":12.5} · {"cmd":"stop"}
-    // {"cmd":"frequence","hz":50} · {"cmd":"etat"} · {"cmd":"quitter"}
+    // {"cmd":"frequence","hz":50} · {"cmd":"etat"} · {"cmd":"quitter"} · {"cmd":"souris","ecran":<id, 0 = libre>}
     // {"cmd":"zone","x":…,"y":…,"l":…,"h":…,"id":<écran>,"niveau":"ecran"|"fenetre","devant":true,"fenetre":<n° de la fenêtre de test>} · {"cmd":"taille","reelle":true}
     // Événements : pret, temps, fin, qualite, erreur, frequence, etat, bureau.
     app.setActivationPolicy(.accessory)
     lecteur = Lecteur(ecran: ecranVideoprojecteur(id: nil))
     lecteur.fenetre.alphaValue = 0
     lecteur.fenetre.ignoresMouseEvents = true
+    demarrerVerrouSouris()
     var reste = Data()
     FileHandle.standardInput.readabilityHandler = { h in
         let d = h.availableData
@@ -365,6 +410,9 @@ if modeRegie {
                 case "taille":
                     lecteur.tailleReelle = o["reelle"] as? Bool ?? false
                     lecteur.ajusterCalque()
+                case "souris":
+                    let id = (o["ecran"] as? NSNumber)?.uint32Value ?? 0
+                    if id != ecranSansSouris { ecranSansSouris = id; if id != 0 { retenirSouris() } }
                 case "montrer": lecteur.montrer()
                 case "cacher": lecteur.cacher()
                 case "lecture": lecteur.lire()
@@ -383,7 +431,7 @@ if modeRegie {
             }
         }
     }
-    envoyer(["ev": "demarre", "version": "1.4", "bureaux": cgsBureaux != nil && cgsAjouter != nil])
+    envoyer(["ev": "demarre", "version": "1.5", "bureaux": cgsBureaux != nil && cgsAjouter != nil])
 } else {
     // ----- Appli d'essai : comparer avec QuickTime -----
     app.setActivationPolicy(.regular)
