@@ -1,10 +1,9 @@
 {
-  "version": "0.8.8",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.8.8.cassmaj",
-  "depuis": "0.7.0",
-  "date": "2026-12-02T22:14:49.016Z",
+  "version": "0.9.0",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.9.0.cassmaj",
+  "depuis": "0.9.0",
+  "date": "2026-12-03T04:30:05.461Z",
   "notes": [
-    "Question « Êtes-vous sûr de vouloir quitter ? » avant de fermer la régie",
-    "Animation de fermeture (6 s) après « Oui, quitter »"
+    "Code protégé : bytecode, mises à jour chiffrées, contrôle d'intégrité, verrous (installation complète nécessaire)"
   ]
 }
