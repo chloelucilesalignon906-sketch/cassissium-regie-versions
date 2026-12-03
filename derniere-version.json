@@ -1,12 +1,9 @@
 {
-  "version": "0.9.2",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.9.2.cassmaj",
+  "version": "0.9.3",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.9.3.cassmaj",
   "depuis": "0.9.0",
-  "date": "2026-12-03T11:24:10.543Z",
+  "date": "2026-12-03T12:39:03.944Z",
   "notes": [
-    "Mode admin : bouton « Couper la sortie » du second écran",
-    "Consommation processeur, carte graphique et mémoire en bas de la régie",
-    "Second écran au noir tant que le logiciel n'a pas fini de démarrer",
-    "Réglage « Fondu d'ouverture » de l'image (0 par défaut)"
+    "Mode show : le logiciel ne peut plus être fermé (seulement en mode admin)"
   ]
 }
