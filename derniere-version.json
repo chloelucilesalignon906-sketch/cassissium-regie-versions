@@ -1,9 +1,9 @@
 {
-  "version": "0.9.4",
-  "fichier": "Cassissium-Regie-Mise-a-jour-0.9.4.cassmaj",
+  "version": "0.9.5",
+  "fichier": "Cassissium-Regie-Mise-a-jour-0.9.5.cassmaj",
   "depuis": "0.9.0",
-  "date": "2026-12-08T15:23:10.342Z",
+  "date": "2026-12-09T15:54:54.000Z",
   "notes": [
-    "Verrouillage de l'écran de la régie en mode show : logo plein écran, déverrouillage par un code propre (Réglages › Système)"
+    "Vidéo d'attente avec son : nouveau choix « Vidéo en boucle avec son » (Réglages › Image et son), son par la carte son comme les films"
   ]
 }
